@@ -1,21 +1,19 @@
-name: LineageOS Kernel Build (vayu)
+name: LineageOS Kernel Build (BakaSU - vayu)
 
 on:
   workflow_dispatch:
   push:
     branches:
       - bakasu
-      - tweak-le9ec
-      - nomount
-      - lineage-24.0
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: 1. Checkout Source Kernel
+      - name: 1. Checkout Source Kernel (Branch bakasu)
         uses: actions/checkout@v4
         with:
+          ref: bakasu
           fetch-depth: 1
 
       - name: 2. Instal Paket Dependensi Build
@@ -24,14 +22,14 @@ jobs:
           sudo apt-get install -y bc bison build-essential ccache curl flex git \
             libelf-dev libssl-dev python3 python-is-python3 unzip wget zip zstd
 
-      - name: 3. Unduh AOSP Clang Prebuilt (Standar LOS)
+      - name: 3. Unduh AOSP Clang Prebuilt (Standar LineageOS)
         run: |
           mkdir -p $HOME/toolchain/clang
           curl -L "https://googlesource.com" -o clang.tar.gz
           tar -xzf clang.tar.gz -C $HOME/toolchain/clang
           rm -f clang.tar.gz
 
-      - name: 4. Kompilasi Kernel (Standar LineageOS sm8150/vayu)
+      - name: 4. Kompilasi Kernel (Standar LineageOS vayu)
         run: |
           export PATH="$HOME/toolchain/clang/bin:$PATH"
           export ARCH=arm64
@@ -70,10 +68,10 @@ jobs:
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
-          zip -r9 ../LineageOS-Vayu-${{ github.ref_name }}-$(date +"%Y%m%d-%H%M").zip * -x .git README.md *placeholder
+          zip -r9 ../LineageOS-BakaSU-Vayu-$(date +"%Y%m%d-%H%M").zip * -x .git README.md *placeholder
 
       - name: 6. Upload Hasil Build (Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: LineageOS-Vayu-${{ github.ref_name }}
-          path: LineageOS-Vayu-*.zip
+          name: LineageOS-BakaSU-Vayu
+          path: LineageOS-BakaSU-Vayu-*.zip
