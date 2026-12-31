@@ -1,16 +1,13 @@
-name: Build Kernel Vayu
+name: LineageOS Kernel Build (vayu)
 
 on:
   workflow_dispatch:
-    inputs:
-      branch:
-        description: 'Nama branch yang ingin di-compile'
-        required: false
   push:
     branches:
       - bakasu
       - tweak-le9ec
       - nomount
+      - lineage-24.0
 
 jobs:
   build:
@@ -27,53 +24,56 @@ jobs:
           sudo apt-get install -y bc bison build-essential ccache curl flex git \
             libelf-dev libssl-dev python3 python-is-python3 unzip wget zip zstd
 
-      - name: 3. Unduh Toolchain Clang (Neutron Clang)
+      - name: 3. Unduh AOSP Clang Prebuilt (Standar LOS)
         run: |
-          mkdir -p $HOME/toolchain
-          cd $HOME/toolchain
-          curl -LO "https://githubusercontent.com"
-          chmod +x antman
-          ./antman -S=latest
-          ./antman --patch=glibc
+          mkdir -p $HOME/toolchain/clang
+          curl -L "https://googlesource.com" -o clang.tar.gz
+          tar -xzf clang.tar.gz -C $HOME/toolchain/clang
+          rm -f clang.tar.gz
 
-      - name: 4. Kompilasi Kernel (vayu_defconfig)
+      - name: 4. Kompilasi Kernel (Standar LineageOS sm8150/vayu)
         run: |
-          export PATH="$HOME/toolchain/bin:$PATH"
+          export PATH="$HOME/toolchain/clang/bin:$PATH"
           export ARCH=arm64
           export SUBARCH=arm64
 
-          make -j$(nproc --all) O=out \
-            CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            LLVM=1 \
-            LLVM_IAS=1 \
-            vayu_defconfig
-
-          make -j$(nproc --all) O=out \
-            CC=clang \
-            CLANG_TRIPLE=aarch64-linux-gnu- \
-            CROSS_COMPILE=aarch64-linux-gnu- \
-            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
-            LLVM=1 \
+          MAKE_ARGS=(
+            O=out
+            ARCH=arm64
+            SUBARCH=arm64
+            CC=clang
+            LLVM=1
             LLVM_IAS=1
+            CLANG_TRIPLE=aarch64-linux-gnu-
+            CROSS_COMPILE=aarch64-linux-gnu-
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi-
+          )
 
-      - name: 5. Bungkus Hasil ke AnyKernel3 Zip
+          # Gabungkan fragmen defconfig sesuai standar LineageOS vayu
+          make -j$(nproc --all) "${MAKE_ARGS[@]}" \
+            sm8150-perf_defconfig \
+            debugfs.config \
+            vendor/xiaomi/sm8150-common.config \
+            vendor/xiaomi/vayu.config
+
+          # Kompilasi Image, dtbo.img, dan dtb.img
+          make -j$(nproc --all) "${MAKE_ARGS[@]}" Image dtbo.img dtb.img
+
+      - name: 5. Kemas ke AnyKernel3 Zip
         run: |
           git clone --depth=1 https://github.com -b master AnyKernel3
-          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ 2>/dev/null || cp out/arch/arm64/boot/Image AnyKernel3/
+          cp out/arch/arm64/boot/Image AnyKernel3/
           cp out/arch/arm64/boot/dtbo.img AnyKernel3/ 2>/dev/null || true
-          cp out/arch/arm64/boot/dts/qcom/*.dtb AnyKernel3/dtb 2>/dev/null || true
+          cp out/arch/arm64/boot/dtb.img AnyKernel3/dtb 2>/dev/null || true
 
           cd AnyKernel3
           sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
           sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
           sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
-          zip -r9 ../Kernel-Vayu-$(date +"%Y%m%d-%H%M").zip * -x .git README.md *placeholder
+          zip -r9 ../LineageOS-Vayu-${{ github.ref_name }}-$(date +"%Y%m%d-%H%M").zip * -x .git README.md *placeholder
 
-      - name: 6. Upload Hasil Zip ke GitHub Actions Artifacts
+      - name: 6. Upload Hasil Build (Artifacts)
         uses: actions/upload-artifact@v4
         with:
-          name: Kernel-Vayu-Flashable
-          path: Kernel-Vayu-*.zip
+          name: LineageOS-Vayu-${{ github.ref_name }}
+          path: LineageOS-Vayu-*.zip
