@@ -1,0 +1,79 @@
+name: Build Kernel Vayu
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Nama branch yang ingin di-compile'
+        required: false
+  push:
+    branches:
+      - bakasu
+      - tweak-le9ec
+      - nomount
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 1. Checkout Source Kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: 2. Instal Paket Dependensi Build
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bc bison build-essential ccache curl flex git \
+            libelf-dev libssl-dev python3 python-is-python3 unzip wget zip zstd
+
+      - name: 3. Unduh Toolchain Clang (Neutron Clang)
+        run: |
+          mkdir -p $HOME/toolchain
+          cd $HOME/toolchain
+          curl -LO "https://githubusercontent.com"
+          chmod +x antman
+          ./antman -S=latest
+          ./antman --patch=glibc
+
+      - name: 4. Kompilasi Kernel (vayu_defconfig)
+        run: |
+          export PATH="$HOME/toolchain/bin:$PATH"
+          export ARCH=arm64
+          export SUBARCH=arm64
+
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            vayu_defconfig
+
+          make -j$(nproc --all) O=out \
+            CC=clang \
+            CLANG_TRIPLE=aarch64-linux-gnu- \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CROSS_COMPILE_ARM32=arm-linux-gnueabi- \
+            LLVM=1 \
+            LLVM_IAS=1
+
+      - name: 5. Bungkus Hasil ke AnyKernel3 Zip
+        run: |
+          git clone --depth=1 https://github.com -b master AnyKernel3
+          cp out/arch/arm64/boot/Image.gz-dtb AnyKernel3/ 2>/dev/null || cp out/arch/arm64/boot/Image AnyKernel3/
+          cp out/arch/arm64/boot/dtbo.img AnyKernel3/ 2>/dev/null || true
+          cp out/arch/arm64/boot/dts/qcom/*.dtb AnyKernel3/dtb 2>/dev/null || true
+
+          cd AnyKernel3
+          sed -i 's/do.devicecheck=1/do.devicecheck=0/g' anykernel.sh
+          sed -i 's/block=\/dev\/block\/platform\/omap\/omap_hsmmc.0\/by-name\/boot;/block=auto;/g' anykernel.sh
+          sed -i 's/is_slot_device=0;/is_slot_device=auto;/g' anykernel.sh
+          zip -r9 ../Kernel-Vayu-$(date +"%Y%m%d-%H%M").zip * -x .git README.md *placeholder
+
+      - name: 6. Upload Hasil Zip ke GitHub Actions Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kernel-Vayu-Flashable
+          path: Kernel-Vayu-*.zip
