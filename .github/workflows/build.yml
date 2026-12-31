@@ -14,14 +14,14 @@ jobs:
       - name: Build
         uses: dabao1955/kernel_build_action@main
         with:
-          kernel-url: https://github.com/AcmeUI-Devices/android_kernel_xiaomi_cas
-          kernel-branch: taffy
-          config: cas_defconfig
+          kernel-url: https://github.com/naerukii/android_kernel_xiaomi_sm8150
+          kernel-branch: bakasu
+          config: vayu_defconfig
           arch: arm64
           aosp-gcc: true
           aosp-clang: true
-          android-version: 12
-          aosp-clang-version: r383902
+          android-version: 17
+          aosp-clang-version: r596125
           anykernel3: true
           release: true
           access-token: ${{ secrets.GITHUB_TOKEN }}
